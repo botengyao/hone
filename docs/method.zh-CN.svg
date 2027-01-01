@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 660" role="img" aria-labelledby="title">
+  <title id="title">Hone 的工作步骤，以及对应的强化学习概念</title>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Helvetica, Arial, sans-serif; text-anchor: middle; fill: #1f2933; }
+    .h { font-size: 16px; font-weight: 600; }
+    .s { font-size: 14px; }
+    .rl { font-size: 13px; fill: #0b6e69; }
+    .box { fill: #ffffff; stroke: #52606d; stroke-width: 1.5; }
+    .goal { fill: #1f2933; }
+    .loop { fill: #e6f2f1; stroke: #0b6e69; stroke-width: 1.5; }
+    .line { fill: none; stroke: #52606d; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 8 4 0 8z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect width="800" height="660" rx="12" fill="#f7f9fa"/>
+  <rect class="goal" x="28" y="28" width="220" height="76" rx="38"/>
+  <text class="h" style="fill:#fff" x="138" y="62">你的目标</text>
+  <text class="s" style="fill:#fff" x="138" y="83">一句话</text>
+  <rect class="box" x="290" y="28" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="51">1. 定义成功</text>
+  <text class="s" x="400" y="71">起点、目标、哪些不能变差</text>
+  <text class="rl" x="400" y="91">RL：设计奖励</text>
+  <rect class="box" x="552" y="28" width="220" height="76" rx="8"/>
+  <text class="h" x="662" y="51">2. 建立快速循环</text>
+  <text class="s" x="662" y="71">一条命令完成构建和打分</text>
+  <text class="rl" x="662" y="91">RL：环境</text>
+  <path class="line" marker-end="url(#tip)" d="M248 66H288"/>
+  <path class="line" marker-end="url(#tip)" d="M510 66H550"/>
+  <rect class="loop" x="12" y="146" width="776" height="346" rx="12"/>
+  <text class="h" x="400" y="174">重复，直到达到目标或用完预算</text>
+  <rect class="box" x="28" y="194" width="220" height="76" rx="8"/>
+  <text class="h" x="138" y="217">3. 搜索</text>
+  <text class="s" x="138" y="237">找出限制结果的环节</text>
+  <text class="rl" x="138" y="257">RL：从经验中学习</text>
+  <rect class="box" x="290" y="194" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="217">修改代码</text>
+  <text class="s" x="400" y="237">代码就是模型</text>
+  <text class="rl" x="400" y="257">RL：更新策略</text>
+  <rect class="box" x="552" y="194" width="220" height="76" rx="8"/>
+  <text class="h" x="662" y="217">给新版本打分</text>
+  <text class="s" x="662" y="237">并确认没有变差</text>
+  <text class="rl" x="662" y="257">RL：奖励</text>
+  <path class="line" marker-end="url(#tip)" d="M662 104V125H138V192"/>
+  <path class="line" marker-end="url(#tip)" d="M248 232H288"/>
+  <path class="line" marker-end="url(#tip)" d="M510 232H550"/>
+  <rect class="box" x="290" y="304" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="327">4. 吸收和压缩</text>
+  <text class="s" x="400" y="347">加测试，再简化</text>
+  <text class="rl" x="400" y="367">RL：防止遗忘、正则化</text>
+  <rect class="box" x="290" y="396" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="419">撤回</text>
+  <text class="s" x="400" y="439">并记录失败的原因</text>
+  <text class="rl" x="400" y="459">RL：失败的经验</text>
+  <path class="line" marker-end="url(#tip)" d="M662 270V342H512"/>
+  <path class="line" marker-end="url(#tip)" d="M662 342V434H512"/>
+  <path class="line" d="M290 434H138V342"/>
+  <path class="line" marker-end="url(#tip)" d="M290 342H138V272"/>
+  <text class="s" x="586" y="334">变好且没变差</text>
+  <text class="s" x="586" y="426">否则</text>
+  <path class="line" marker-end="url(#tip)" d="M138 492V542"/>
+  <rect class="box" x="28" y="544" width="220" height="76" rx="8"/>
+  <text class="h" x="138" y="567">5. 只测一次</text>
+  <text class="s" x="138" y="587">用没见过的数据</text>
+  <text class="rl" x="138" y="607">RL：留出集评估</text>
+  <path class="line" marker-end="url(#tip)" d="M248 582H288"/>
+  <rect class="box" x="290" y="532" width="482" height="100" rx="8"/>
+  <text class="h" x="531" y="558">三种结论之一</text>
+  <rect x="302" y="574" width="148" height="40" rx="20" fill="#e6f2f1"/>
+  <text class="s" style="font-size:13px" x="376" y="599">已验证</text>
+  <rect x="457" y="574" width="148" height="40" rx="20" fill="#e6f2f1"/>
+  <text class="s" style="font-size:13px" x="531" y="599">需要你决定</text>
+  <rect x="612" y="574" width="148" height="40" rx="20" fill="#e6f2f1"/>
+  <text class="s" style="font-size:13px" x="686" y="599">没有合格的改进</text>
+</svg>

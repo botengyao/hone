@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 660" role="img" aria-labelledby="title">
+  <title id="title">How Hone works, step by step, with the matching reinforcement learning terms</title>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Helvetica, Arial, sans-serif; text-anchor: middle; fill: #1f2933; }
+    .h { font-size: 16px; font-weight: 600; }
+    .s { font-size: 14px; }
+    .rl { font-size: 13px; fill: #0b6e69; }
+    .box { fill: #ffffff; stroke: #52606d; stroke-width: 1.5; }
+    .goal { fill: #1f2933; }
+    .loop { fill: #e6f2f1; stroke: #0b6e69; stroke-width: 1.5; }
+    .line { fill: none; stroke: #52606d; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 8 4 0 8z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect width="800" height="660" rx="12" fill="#f7f9fa"/>
+  <rect class="goal" x="28" y="28" width="220" height="76" rx="38"/>
+  <text class="h" style="fill:#fff" x="138" y="62">Your goal</text>
+  <text class="s" style="fill:#fff" x="138" y="83">in one sentence</text>
+  <rect class="box" x="290" y="28" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="51">1. Define success</text>
+  <text class="s" x="400" y="71">baseline, target, guardrails</text>
+  <text class="rl" x="400" y="91">RL: reward design</text>
+  <rect class="box" x="552" y="28" width="220" height="76" rx="8"/>
+  <text class="h" x="662" y="51">2. Build a fast loop</text>
+  <text class="s" x="662" y="71">one command per iteration</text>
+  <text class="rl" x="662" y="91">RL: environment</text>
+  <path class="line" marker-end="url(#tip)" d="M248 66H288"/>
+  <path class="line" marker-end="url(#tip)" d="M510 66H550"/>
+  <rect class="loop" x="12" y="146" width="776" height="346" rx="12"/>
+  <text class="h" x="400" y="174">Repeat until the target is met or the budget runs out</text>
+  <rect class="box" x="28" y="194" width="220" height="76" rx="8"/>
+  <text class="h" x="138" y="217">3. Search</text>
+  <text class="s" x="138" y="237">find what limits the result</text>
+  <text class="rl" x="138" y="257">RL: learn from experience</text>
+  <rect class="box" x="290" y="194" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="217">Edit the code</text>
+  <text class="s" x="400" y="237">your code is the model</text>
+  <text class="rl" x="400" y="257">RL: policy update</text>
+  <rect class="box" x="552" y="194" width="220" height="76" rx="8"/>
+  <text class="h" x="662" y="217">Score the new version</text>
+  <text class="s" x="662" y="237">and check nothing got worse</text>
+  <text class="rl" x="662" y="257">RL: reward</text>
+  <path class="line" marker-end="url(#tip)" d="M662 104V125H138V192"/>
+  <path class="line" marker-end="url(#tip)" d="M248 232H288"/>
+  <path class="line" marker-end="url(#tip)" d="M510 232H550"/>
+  <rect class="box" x="290" y="304" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="327">4. Absorb and compress</text>
+  <text class="s" x="400" y="347">add a test, then simplify</text>
+  <text class="rl" x="400" y="367">RL: retain, regularize</text>
+  <rect class="box" x="290" y="396" width="220" height="76" rx="8"/>
+  <text class="h" x="400" y="419">Revert</text>
+  <text class="s" x="400" y="439">and log why it failed</text>
+  <text class="rl" x="400" y="459">RL: negative experience</text>
+  <path class="line" marker-end="url(#tip)" d="M662 270V342H512"/>
+  <path class="line" marker-end="url(#tip)" d="M662 342V434H512"/>
+  <path class="line" d="M290 434H138V342"/>
+  <path class="line" marker-end="url(#tip)" d="M290 342H138V272"/>
+  <text class="s" x="586" y="334">better, checks hold</text>
+  <text class="s" x="586" y="426">otherwise</text>
+  <path class="line" marker-end="url(#tip)" d="M138 492V542"/>
+  <rect class="box" x="28" y="544" width="220" height="76" rx="8"/>
+  <text class="h" x="138" y="567">5. Test once</text>
+  <text class="s" x="138" y="587">on data it has not seen</text>
+  <text class="rl" x="138" y="607">RL: held-out evaluation</text>
+  <path class="line" marker-end="url(#tip)" d="M248 582H288"/>
+  <rect class="box" x="290" y="532" width="482" height="100" rx="8"/>
+  <text class="h" x="531" y="558">One of three answers</text>
+  <rect x="302" y="574" width="148" height="40" rx="20" fill="#e6f2f1"/>
+  <text class="s" style="font-size:13px" x="376" y="599">Verified</text>
+  <rect x="457" y="574" width="148" height="40" rx="20" fill="#e6f2f1"/>
+  <text class="s" style="font-size:13px" x="531" y="599">Needs your decision</text>
+  <rect x="612" y="574" width="148" height="40" rx="20" fill="#e6f2f1"/>
+  <text class="s" style="font-size:13px" x="686" y="599">No qualifying change</text>
+</svg>

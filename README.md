@@ -14,6 +14,27 @@ English | [简体中文](README.zh-CN.md)
 | Shots kept without any sound | 68 of 100 | 97 of 101 |
 | Time to analyze a practice, on a Mac | 124 s | 13 s |
 
+## The idea
+
+**Hone is reinforcement learning on code. The code is the model.**
+
+Deep RL improves a neural network by adjusting its weights. Hone runs the same loop of act, score and update, but what it updates is your program:
+
+| Reinforcement learning | Hone |
+|---|---|
+| Policy, the model being trained | Your code |
+| Environment | Your benchmark, test data or simulator |
+| Reward | The score, plus checks on what must not get worse |
+| Update | A code edit |
+| Experience | The log of every attempt, including failures |
+| Not forgetting | Each fixed failure becomes a test |
+| Regularization | Removing rules that no longer earn their place |
+| Held-out evaluation | One final test on unused data |
+
+There are no gradients. A coding agent reads the failures, works out the cause and writes the next version, so one update can replace a whole algorithm. The result is ordinary code that you can read, review, test and revert, and it runs without the agent.
+
+As in any RL, a weak reward gets exploited. That is why Hone is strict about scoring and free about ideas. It is also limited to what code can express: for open-ended perception or language, a neural network is often the better model.
+
 ## Install
 
 | Agent | Command |
@@ -36,7 +57,25 @@ Use hone to raise the cache hit rate. Run 200 iterations.
 
 Without a budget, it stops after about two hours. It works best when you can measure the result with one command in seconds. Skip it for ordinary bug fixes and refactors.
 
+## Use cases
+
+Hone fits when a command can score a version and better means a number. Some candidates:
+
+| Area | What the agent improves | What scores it |
+|---|---|---|
+| Speed and cost | Parsers, queries, hot paths, build times | Time, memory or CPU at the same output |
+| Detection rules | Finding events in video, audio, logs or sensor data | Misses and false alarms on labeled data |
+| Systems policies | Caching, scheduling, load balancing, autoscaling | Replayed production traffic |
+| Algorithm discovery | Packing, routing, compression, search heuristics | Solution quality on a benchmark set |
+| Control | Game bots, robot gaits, controllers | Episode reward in a simulator |
+| Data extraction | Parsing messy documents, matching records | Accuracy per field |
+| LLM pipelines | Prompts, retrieval, tool choice | Pass rate on an evaluation set |
+
+So far only detection and speed have measured results, shown above. The rest are ideas to try.
+
 ## What it does
+
+![How Hone works: define success, build a fast loop, then repeat search, edit, score and absorb, and test once on unused data](docs/method.svg)
 
 1. **Defines success.** Records the starting point, the target and what must not get worse.
 2. **Builds a fast loop.** One command builds, scores and logs each version.
