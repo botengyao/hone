@@ -1,0 +1,12 @@
+{
+  "name": "botengyao",
+  "description": "Agent skills by Boteng Yao",
+  "owner": { "name": "Boteng Yao" },
+  "plugins": [
+    {
+      "name": "hone",
+      "source": "./",
+      "description": "Improve a program through measured experiments, with verified results and a report of every iteration."
+    }
+  ]
+}

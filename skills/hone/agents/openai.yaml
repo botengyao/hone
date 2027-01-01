@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hone"
+  short_description: "Improve a program through measured experiments"
+  default_prompt: "Use $hone to make this program more reliable without slowing it down."
