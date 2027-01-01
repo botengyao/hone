@@ -1,6 +1,6 @@
 {
   "name": "hone",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Improve a program through measured experiments, with verified results and a report of every iteration.",
   "author": { "name": "Boteng Yao", "url": "https://github.com/botengyao" },
   "homepage": "https://github.com/botengyao/hone",

@@ -6,7 +6,7 @@ Usage: python3 report.py .hone/runs.jsonl [--out DIR]
 Standard library only. Verdicts are computed here from intervals, margins and
 phases. They are never read from the log. See references/run-log.md.
 """
-import argparse, json, math, os, sys
+import argparse, hashlib, json, math, os, sys
 from datetime import datetime
 from html import escape
 
@@ -51,6 +51,10 @@ TEXT = {  # key: (English, Chinese)
     "W_late": ("The decision rule changed after final testing had started.", "最终测试开始后，判定规则又被修改过。"),
     "W_many": ("The final test was attempted {n} times. Repeated attempts make a lucky pass more likely.", "最终测试进行了 {n} 次。次数越多，越可能碰巧通过。"),
     "W_over": ("{n} iterations finished after the deadline.", "有 {n} 次迭代在截止时间之后才完成。"),
+    "W_broken": ("The log was edited after it was recorded (line {n}). Nothing in it counts as verified.", "记录在生成后被改动过（第 {n} 行），其中任何结果都不算已验证。"),
+    "W_blocked": ("Scoring was refused {n} times because protected files had changed: {f}.", "有 {n} 次因为受保护文件被改动而拒绝计分：{f}。"),
+    "recorded": ("The runner measured and recorded every score. {p} evaluation files were checked before and after each iteration, and the log is unbroken.", "所有分数都由运行器实测并记录。每次迭代前后都检查了 {p} 个评测文件，记录没有断开。"),
+    "typed": ("Scores were written to the log by hand, not recorded by the runner. Check them against the raw output.", "分数是手工写入记录的，不是由运行器测得。请对照原始输出核对。"),
     "W_applied": ("The change was applied although it did not qualify.", "改动不合格，却已被应用。"),
 }
 
@@ -91,7 +95,8 @@ def when(text, where):
 
 
 def load(path):
-    d = dict(start=None, runs=[], plans=[], amends=[], final=None, byid={})
+    d = dict(start=None, runs=[], plans=[], amends=[], blocked=[], final=None, byid={}, broken=None)
+    head = ""
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             if not line.strip():
@@ -103,8 +108,13 @@ def load(path):
                 raise LogError(f"{w}: not valid JSON ({err.msg})")
             if not isinstance(e, dict):
                 raise LogError(f"{w}: expected a JSON object")
+            if d["start"] is None and e.get("recorded_by") or d["start"] and d["start"].get("recorded_by"):
+                body = json.dumps({k: v for k, v in e.items() if k != "chain"}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+                head = hashlib.sha256((head + body).encode()).hexdigest()
+                if e.get("chain") != head and d["broken"] is None:
+                    d["broken"] = n
             kind = need(e, "type", w)
-            if kind not in ("start", "run", "plan", "amend", "final"):
+            if kind not in ("start", "run", "plan", "amend", "lesson", "blocked", "final"):
                 raise LogError(f"{w}: unknown type {kind!r}")
             if kind != "start" and d["start"] is None:
                 raise LogError(f"{w}: the first entry must be 'start'")
@@ -113,7 +123,20 @@ def load(path):
             globals()["add_" + kind](d, e, w)
     if d["start"] is None:
         raise LogError("the log is empty")
+    for r in d["runs"]:
+        r["_broken"] = d["broken"] is not None
     return d
+
+
+def add_lesson(d, e, w):
+    run = d["byid"].get(str(need(e, "run", w)))
+    if run is None:
+        raise LogError(f"{w}: lesson for unknown run '{e['run']}'")
+    run["learned"] = need(e, "text", w)
+
+
+def add_blocked(d, e, w):
+    d["blocked"].append(need(e, "files", w))
 
 
 def add_start(d, e, w):
@@ -169,8 +192,13 @@ def add_amend(d, e, w):
             raise LogError(f"{w}: no constraint named '{field[7:]}'")
         e["_from"], c["margin"] = c.get("margin"), None if to is None else number(to, w)
         c["accepted_by"] = e["authorized_by"]
+    elif field in ("protected", "budget.minutes", "budget.iterations"):
+        e["_from"] = "…"
+        if e.get("deadline"):
+            when(e["deadline"], w)
+            d["start"]["deadline"] = e["deadline"]
     else:
-        raise LogError(f"{w}: field must be target, mandatory or margin:<name>")
+        raise LogError(f"{w}: field must be target, mandatory, margin:<name>, protected or budget.<limit>")
     d["amends"].append(e)
 
 
@@ -207,6 +235,8 @@ def add_run(d, e, w):
                 raise LogError(f"{w}: effect is outside its own interval")
         if e.get("vs_baseline_ci") is not None:
             e["vs_baseline_ci"] = interval(e["vs_baseline_ci"], w)
+        if e.get("baseline") is not None:
+            e["baseline"] = number(e["baseline"], w)
         if e.get("gain") is not None:
             e["gain"] = number(e["gain"], w)
     else:
@@ -246,7 +276,7 @@ def judge(run, eff):
         return "none", "none"
     if run["phase"] != "verify":
         return "provisional", "provisional" if has else "none"
-    if run.get("ci") is None or not run["_planned"]:
+    if run.get("ci") is None or not run["_planned"] or run.get("_broken"):
         return "unverified", "unverified" if has else "none"
     sign = 1 if eff["better"] == "higher" else -1
     # A raw score is compared with a measured baseline, so it needs its own interval for the difference.
@@ -361,7 +391,7 @@ def set_gains(d):
 def chapters(d):
     out = []
     for r in d["runs"]:
-        if r["phase"] == "verify":
+        if r["phase"] == "verify" or r.get("candidate"):
             continue
         if not out or out[-1]["name"] != r["approach"]:
             out.append(dict(name=r["approach"], runs=[]))
@@ -376,7 +406,7 @@ def chapters(d):
 
 
 def facts(d, t):
-    eff, runs = d["start"]["effect"], [r for r in d["runs"] if r["phase"] != "verify"]
+    eff, runs = d["start"]["effect"], [r for r in d["runs"] if r["phase"] != "verify" and not r.get("candidate")]
     kept = [r for r in runs if "_gain" in r]
     n = len(runs)
     out = []
@@ -413,6 +443,10 @@ def warnings(d, t):
     out, v = [], [r for r in d["runs"] if r["phase"] == "verify"]
     if d["start"].get("simulated"):
         out.append(t("W_sim"))
+    if d["broken"]:
+        out.append(t("W_broken", n=d["broken"]))
+    if d["blocked"]:
+        out.append(t("W_blocked", n=len(d["blocked"]), f=", ".join(sorted({x for b in d["blocked"] for x in b}))))
     if any(not r["_planned"] for r in v):
         out.append(t("W_plan"))
     if any(p["_late"] for p in d["plans"]):
@@ -440,7 +474,8 @@ def headline(d, t):
     if run is None or run["effect"] is None:
         return state, t("H_none")
     name = d["start"]["metric"]["name"] if eff["kind"] == "score" else eff.get("name", d["start"]["metric"]["name"])
-    text = f"{name}: {t('vs', a=show(eff['_zero'], eff), b=show(run['effect'], eff))} ({error_range(run, eff, t)})."
+    before = run.get("baseline", eff["_zero"])
+    text = f"{name}: {t('vs', a=show(before, eff), b=show(run['effect'], eff))} ({error_range(run, eff, t)})."
     if t.zh:
         text = text.replace(": ", "：").replace(" (", "（").replace(").", "）。")
     imp = judge(run, eff)[0]
@@ -665,7 +700,7 @@ def page(d, t):
         if eff.get("target") is not None:
             o.append(f"<div><span>{t('target')}</span><b>{e(show(eff['target'], eff))}</b></div>")
         o += [f"<div><span>{e(r['name'])}</span><b>{e(show(r['value'], eff))}</b></div>" for r in s["references"]]
-        o.append(f"<div><span>{t('count')}</span><b>{sum(r['phase'] != 'verify' for r in d['runs'])}</b></div></div></div><p class='mut'>{t('read')}{' ' + t('log') if g['log'] else ''}</p>")
+        o.append(f"<div><span>{t('count')}</span><b>{sum(r['phase'] != 'verify' and not r.get('candidate') for r in d['runs'])}</b></div></div></div><p class='mut'>{t('read')}{' ' + t('log') if g['log'] else ''}</p>")
     ch = chapters(d)
     if ch:
         big = max([size(c["gain"], eff) for c in ch if c["kept"]] + [1e-9])
@@ -705,6 +740,8 @@ def page(d, t):
     o.append(f"<h2>{t('judged')}</h2><div class='card'>")
     o += [f"<p>{e(t('conf', c=p['confidence'], m=p['method'], s=p['stopping_rule']))}</p>" for p in d["plans"]] or [f"<p>{t('noplan')}</p>"]
     o += [f"<p>{e(t('amended', f=a['field'], a=a['_from'], b=a.get('to'), w=a['authorized_by'], r=a['reason']))}</p>" for a in d["amends"]]
+    if not d["broken"]:
+        o.append(f"<p>{e(t('recorded', p=s.get('protected', 0)) if s.get('recorded_by') else t('typed'))}</p>")
     if s.get("workload"):
         o.append(f"<p>{t('workload')}{t.colon}{e(s['workload'])}</p>")
     u = used_time(d, t)
@@ -741,6 +778,8 @@ def markdown(d, t, g):
         for c in s["constraints"]:
             v, m = judge_check(c, run, t)
             o.append(f"| {cell(c['name'])} | {ICON[v]} {t(v)} | {cell(m) or '–'} |")
+    if not d["broken"]:
+        o += ["", cell(t("recorded", p=s.get("protected", 0)) if s.get("recorded_by") else t("typed"))]
     o += [""] + [f"- {cell(t('amended', f=a['field'], a=a['_from'], b=a.get('to'), w=a['authorized_by'], r=a['reason']))}" for a in d["amends"]]
     return "\n".join(o).rstrip() + "\n"
 

@@ -1,6 +1,6 @@
 # Run log format
 
-`.hone/runs.jsonl` holds one JSON object per line. Append only: never edit or delete earlier lines. `scripts/report.py` stops with a line number when an entry is invalid. Do not log verdicts. The script computes them.
+`.hone/runs.jsonl` holds one JSON object per line. Append only: never edit or delete earlier lines. **`scripts/hone.py` writes this file for you** and links every entry to the one before it, see [runner.md](runner.md). Write entries by hand only when the runner cannot be used. The report then says that scores were typed. `scripts/report.py` stops with a line number when an entry is invalid. Do not log verdicts. The script computes them.
 
 Order: `start` → `run` and `amend` entries → `plan` → `verify` runs → `final`
 
@@ -70,7 +70,15 @@ The only way to change criteria. Only the user or project can authorize one. The
 {"type":"amend","field":"margin:CPU per request","to":2,"reason":"This tier has spare CPU","authorized_by":"user, in chat"}
 ```
 
-`field` is `target`, `mandatory` or `margin:<constraint name>`.
+`field` is `target`, `mandatory`, `margin:<constraint name>`, `budget.minutes`, `budget.iterations` or `protected`.
+
+## lesson
+
+```json
+{"type":"lesson","run":"12","text":"Recency and popularity catch different entries."}
+```
+
+Fills in `learned` for an earlier run. The runner also writes `blocked` entries, which list protected files that had changed when a score was refused.
 
 ## final
 

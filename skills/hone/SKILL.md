@@ -14,6 +14,7 @@ Be strict about whether a result is true and free about how to reach it. The age
 These always hold. Everything else is a default: adapt it when the task calls for it, and log why.
 
 - **Protect the evaluation.** Do not change existing tests, scoring, data splits or failure handling. Add new checks separately.
+- **Let the runner keep the record.** Get scores, times and keep decisions from `scripts/hone.py`. Never type them in, and never edit its files to get past a refusal.
 - **Protect behavior.** Judge every protected metric against the original baseline, not the previous version. An accepted margin covers the whole task and never resets. A gain elsewhere cannot compensate for a failed check.
 - **Protect the acceptance criteria.** Do not relax constraints, margins, targets or the final decision rule without explicit authorization from the user or project.
 - **Use only runtime information.** The program must not depend on labels, case identifiers or future data.
@@ -37,7 +38,7 @@ Without a margin, even an identical version rarely passes a noisy check. Look fi
 
 Use the existing evaluator. Report suspected defects separately, and treat results they could change as unverified. If there is no evaluator, build a small one that catches a known failure and accepts a known success. Label simulations.
 
-- **Make iterations cheap.** An iteration is one scored version. Make one command build, score, run the quick checks and log the result. If the budget allows fewer than about 50, try incremental builds, a smaller workload, runtime switches or isolated parallel runs. A faster proxy must still rank a known better and a known worse version correctly. If iterations stay expensive, run fewer, better-chosen ones.
+- **Make iterations cheap.** An iteration is one scored version. Write a score command and a config for the runner as described in [references/runner.md](references/runner.md). Each `hone.py try` then builds, scores, runs the checks, decides and logs in one step. If the budget allows fewer than about 50, try incremental builds, a smaller workload, runtime switches or isolated parallel runs. A faster proxy must still rank a known better and a known worse version correctly. If iterations stay expensive, run fewer, better-chosen ones.
 - **Check that the score means what it should.** Ask how a version could score well without doing the real job. Watch traces, replays or outputs of the best results as well as the failures. If a high score hides wrong behavior, reject that version, add a separate diagnostic and report the gap.
 - **Compare fairly.** During the search, compare each candidate with the current best on the same fresh or rotating inputs, under matched conditions. Interleave repeats when results are noisy. Measure end to end. Reserve final cases and do not look at them.
 
@@ -72,16 +73,16 @@ Run quick checks on every iteration and related regression tests on every kept c
 
 ## 5. Keep progress visible
 
-Keep plans and reasoning in the project's experiment log or `.hone/log.md`. Append each iteration to `.hone/runs.jsonl` as described in [references/run-log.md](references/run-log.md), then run `python3 <this skill's folder>/scripts/report.py .hone/runs.jsonl`. It writes `report.html`, an interactive curve with what changed, plus `report.md` and `curve.svg` for pull requests. Keep `.hone/` out of commits unless asked.
+Keep plans and reasoning in the project's experiment log or `.hone/log.md`. The runner appends each iteration to `.hone/runs.jsonl` and writes `report.html`, an interactive curve with what changed, plus `report.md` and `curve.svg` for pull requests. Keep `.hone/` out of commits unless asked.
 
 - **Write for a reader who does not know the code.** Use English unless asked otherwise. Say in one plain sentence what the program now does differently. Group iterations by idea, and end each group with what was learned.
-- **Log only what was measured, and do not hand-edit the report.** The script computes the verdicts. If it cannot run, write a Markdown table.
+- **Log only what was measured, and do not hand-edit the report.** The script computes the verdicts. If the runner does not fit the task, log by hand as described in [references/run-log.md](references/run-log.md), run `scripts/report.py .hone/runs.jsonl` and tell the user that the scores were not recorded by the runner.
 - **Put the report where the user can open it** after the first iteration. On their computer, give the path. In a cloud or remote workspace, publish it as a private page and update it at each checkpoint. Never share it or make it public. If publishing is unavailable or the work is confidential, send the file instead. At the end, also send `runs.jsonl`.
 
 ## 6. Test and deliver
 
 1. **Freeze** one candidate and record its version or hash. Prefer the simpler one on ties.
-2. **Log the decision rule** first: confidence level, comparison method and stopping rule. Do not repeat measurements until one looks good. Report the number of attempts.
+2. **Fix the decision rule** first: confidence level, comparison method and stopping rule. `hone.py final` logs it, draws new cases and runs once. Do not repeat measurements until one looks good. Report the number of attempts.
 3. **Separate the judge from the author.** Run the reserved cases once, through the real execution path. Where the host and user allow it, have a fresh process, agent or the user do it and return only the results. Otherwise say it was self-tested.
 4. **Test where it will be used.** If real conditions vary, also test groups absent from development, such as new users, devices or workloads. Keep related cases in the same split and report these results separately.
 5. **Judge the improvement and the target separately,** against the original baseline. Each is verified if the whole interval is on the right side, ruled out if none of it is, and otherwise unverified. Compare exact values for deterministic metrics.

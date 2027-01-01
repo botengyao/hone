@@ -173,13 +173,13 @@ class Input(unittest.TestCase):
 class Package(unittest.TestCase):
     def test_documented_examples_are_valid(self):
         doc = (SKILL / "references" / "run-log.md").read_text(encoding="utf-8")
-        first, idea, sweep, plan, check, amend, final = map(json.loads, re.findall(r"```json\n(.*?)\n```", doc, re.S))
+        first, idea, sweep, plan, check, amend, lesson, final = map(json.loads, re.findall(r"```json\n(.*?)\n```", doc, re.S))
         code, text, _ = run([first, idea, sweep, amend, plan, check, final])
         self.assertEqual(code, 0, text)
 
     def test_linked_files_exist(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        for path in re.findall(r"\]\((references/[^)]+)\)", text) + ["scripts/report.py"]:
+        for path in re.findall(r"\]\((references/[^)]+)\)", text) + ["scripts/report.py", "scripts/hone.py"]:
             self.assertTrue((SKILL / path).is_file(), path)
 
     def test_versions_match(self):

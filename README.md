@@ -16,6 +16,8 @@ English | [简体中文](README.zh-CN.md)
 | Shots kept without any sound | 68 of 100 | 97 of 101 |
 | Time to analyze a practice, on a Mac | 124 s | 13 s |
 
+All eight sessions come from one right-handed golfer at night, and the app was tuned on these same recordings. Expect weaker results elsewhere.
+
 ### A cheaper HTTP/2 codec
 
 [oghttp2 in Envoy](https://github.com/botengyao/envoy/pull/1748) went from using 12% more CPU than nghttp2 to 2.41× less in the codec, and 1.30× less in the whole proxy. The gain is verified, but the 10× target was not reached.
@@ -53,7 +55,7 @@ As in any RL, a weak reward gets exploited. That is why Hone is strict about sco
 | Claude Code | `claude plugin marketplace add botengyao/hone`<br>`claude plugin install hone@botengyao` |
 | Codex | `codex plugin marketplace add botengyao/hone`<br>`codex plugin add hone@botengyao` |
 
-Or copy [`skills/hone`](skills/hone) into your agent's skills folder. The report needs Python 3.9 or later and nothing else.
+Or copy [`skills/hone`](skills/hone) into your agent's skills folder. The scripts need Python 3.9 or later and nothing else.
 
 ## Use
 
@@ -88,18 +90,27 @@ So far only detection and speed have measured results, shown above. The rest are
 ![How Hone works: define success, build a fast loop, then repeat search, edit, score and absorb, and test once on unused data](docs/method.svg)
 
 1. **Defines success.** Records the starting point, the target and what must not get worse.
-2. **Builds a fast loop.** One command builds, scores and logs each version.
+2. **Builds a fast loop.** A small runner builds, scores and logs each version with one command.
 3. **Searches.** Finds which stage limits the result, sketches different approaches and tries at least three.
 4. **Absorbs and compresses.** Turns fixed failures into tests, then removes changes that no longer earn their place.
 5. **Tests once on unused data** and delivers one of three answers: verified, needs your decision, or no qualifying change.
 
-Some rules always hold. The agent may not change your tests or scoring, relax the target, call an early result verified or hide a failed attempt.
+## What keeps it honest
+
+Every experiment goes through `scripts/hone.py`, so the agent does not type in scores or times. The runner:
+
+- refuses to score when your tests, the scoring or the log have changed
+- records crashes and stopped runs, not only successes
+- draws new cases for the final test and runs it once
+- starts one clock that cannot be reset, and keeps enough time for the final test
+
+These are guard rails, not a security boundary. An agent with full access to your files could still delete the log and start over, and no runner can tell whether your score measures the right thing. When the stakes are high, run the final test yourself. [How the runner works](skills/hone/references/runner.md)
 
 ## The report
 
 Every iteration is logged to `.hone/runs.jsonl`. A script turns the log into `report.html`, an interactive curve that shows what each iteration changed, and into `report.md` and `curve.svg` for pull requests.
 
-The script works out the verdicts from the logged measurements. In the report, the agent cannot mark its own result as verified. It can still log a wrong number, so check the raw data when the result matters.
+The script works out the verdicts from the logged measurements. The agent cannot mark its own result as verified. If scores were typed in by hand, the report says so.
 
 ## Limits
 
