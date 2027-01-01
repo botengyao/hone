@@ -4,7 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 **Measured experiments for coding agents.** Give your agent a goal in one sentence. It tries ideas, scores each one, keeps what works and tests the result on data it has not seen.
 
-## Results
+## Demos
+
+### Golf swing detection
 
 [On a String](https://github.com/from-idea-to-product/on-a-string), an iPhone app that finds golf swings in practice videos, runs every detection change through Hone. On eight real practice sessions:
 
@@ -13,6 +15,14 @@ English | [简体中文](README.zh-CN.md)
 | Practice swings kept by mistake | 9 | 0 |
 | Shots kept without any sound | 68 of 100 | 97 of 101 |
 | Time to analyze a practice, on a Mac | 124 s | 13 s |
+
+### A cheaper HTTP/2 codec
+
+[oghttp2 in Envoy](https://github.com/botengyao/envoy/pull/1748) went from using 12% more CPU than nghttp2 to 2.41× less in the codec, and 1.30× less in the whole proxy. The gain is verified, but the 10× target was not reached.
+
+![CPU efficiency against nghttp2 over 28 iterations, from 0.89x to 2.41x, with the target at 10x](docs/oghttp2.svg)
+
+Dots are measurements, the line is a running estimate and the diamond is the final test. The run began with a 100× target, lowered to 10× afterwards.
 
 ## The idea
 
