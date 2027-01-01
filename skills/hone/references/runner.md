@@ -27,15 +27,16 @@ Write `.hone/config.json` once, before `start`. Later edits are refused.
 }
 ```
 
-- `artifact`: the file or folder that changes between versions. The runner keeps a copy of each kept version, so it must work from another path.
+- `artifact`: the file or folder that changes between versions. The runner keeps a copy of each kept version, so it must work from another path and must not write into its own folder. It cannot be the folder that holds `.hone`.
 - `score`: a command that scores **any** version passed as `{artifact}` and prints one JSON object as its last line: `{"score": 12.3, "checks": {"Peak memory": 512}}`. `{seed}` picks the cases, so the same seed must give both versions the same cases.
 - `final`: optional. Use it when the reserved cases need a different command.
 - `compare`: `score` (default) reports the metric itself. `ratio` reports a factor against the original, where 2 is twice as good. Use it for speed or cost.
-- `constraints`: with `command`, an exact check on the working files that passes on exit code 0. Without it, a number from `checks`, compared with the original as a percent change. `margin` needs `accepted_by`.
-- `protected`: every file that decides the score, including tests, data and expected outputs. Scoring must not write to them.
+- `constraints`: with `command`, an exact check on the working files that passes on exit code 0. Without it, a number from `checks`, compared with the original as a percent change, so it cannot be 0 there. `margin` needs `accepted_by`.
+- `protected`: every file that decides the score, including tests, data and expected outputs. Scoring must not write to them. `eval/**` skips hidden files, `eval` includes them.
 - `build`, `target`, `mandatory`, `references`, `workload` and `lang` are optional.
 - `budget`: `minutes` (default 120) from the end of `start`, and optionally `iterations`.
 - `repeats` (default 5) is the number of pairs per iteration, `final_repeats` (default 30, at least 20) the number in the final test. Choose them with [statistics.md](statistics.md).
+- `confidence` (default 95) is the percentage for the reported intervals, and `keep_confidence` (default 95) the one a version needs to be kept.
 - `same_cases: true` is required when the final test can only repeat the search cases, such as a benchmark with one fixed workload.
 
 Make the score command fail loudly. The runner records a crash, a missing value or a non-zero exit as an error, never as a score.
@@ -54,9 +55,9 @@ python3 <skill>/scripts/hone.py finish --summary "..." --next "..."
 
 - **`start`** measures the original, checks that it passes, and starts the clock.
 - **`try`** scores the working files against the kept version on new cases, in alternating order. It keeps the new version only if the gain is larger than the noise and no check fails against the original. Add `--sweep` for automatic parameter trials and `--simplify` to keep a simpler version that is not measurably worse. After a dropped attempt the working files stay as they are, so you can revise them or run `restore`.
-- **`checkpoint`** compares the kept version with the original on at least 20 development cases.
-- **`final`** draws its cases when it starts, logs the rule first and works once. If it is interrupted, run it again: it continues with the same cases.
-- **`restore [version]`** brings back the kept or a named version, and saves the current files first. In a git project it covers all source files and leaves your index, branch and commits alone. Saved versions live under `refs/hone/`, and ignored files are not included.
+- **`checkpoint`** compares the kept version with the original on at least 20 development cases. It stops when only the time reserved for the final test is left.
+- **`final`** draws its cases when it starts, logs the rule first and works once. If it is interrupted, run it again: it continues with the same cases. A crash is logged as an attempt.
+- **`restore [version]`** brings back the kept or a named version, and saves the current files first as `before-restore-1`, `-2` and so on, which you can restore too. In a git project it covers all source files and leaves your index, branch and commits alone. Saved versions live under `refs/hone/`, and ignored files are not included.
 - **`amend`** records a change that the user authorized: `--field target|mandatory|margin:<name>|budget.minutes|budget.iterations|protected --to <value> --reason "..." --authorized-by "..."`. Not possible once the final test has started.
 - **`status`** shows the budget, the kept version, and whether protected files and the log are intact.
 

@@ -248,6 +248,110 @@ class Runner(unittest.TestCase):
         r = [e for e in self.log() if e.get("phase") == "verify"][0]
         self.assertAlmostEqual(r["effect"], 1.25, delta=.01)
 
+    def test_restore_can_be_undone(self):
+        for git in (False, True):
+            with self.subTest(git=git):
+                self.tearDown()
+                self.setUp()
+                if git:
+                    self.repo()
+                self.start()
+                self.attempt(11)
+                self.write("prog.txt", "12\n")
+                self.write("notes.txt", "mine")
+                self.hone("restore")
+                self.hone("restore")   # a second restore must not replace the first backup
+                self.assertEqual(self.read("prog.txt"), "11\n")
+                self.hone("restore", "before-restore-1")
+                self.assertEqual(self.read("prog.txt"), "12\n")
+                self.assertEqual(self.read("notes.txt"), "mine")
+                self.assertIn("no saved version", self.hone("restore", "nope", ok=False))
+
+    def repo(self):
+        self.write(".gitignore", "seeds.log\nout.bin\ngate.log\n.hone/\n")
+        for args in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+            subprocess.run(["git", *args], cwd=self.d, check=True, capture_output=True)
+
+    def test_checks_run_on_the_kept_build(self):
+        self.write("build.py", "import shutil\nshutil.copy('prog.txt', 'out.bin')")
+        self.write("eval/test.py", "open('gate.log', 'a').write(open('out.bin').read())")
+        self.repo()
+        self.start(build=f"{sys.executable} build.py", artifact="out.bin")
+        self.attempt(11)
+        self.attempt(9)
+        self.write("prog.txt", "11\n")
+        self.assertIn("not the kept version", self.hone("checkpoint", ok=False))
+        self.hone("restore")
+        self.hone("checkpoint")
+        self.assertEqual(self.read("gate.log").split()[-1], "11")
+
+    def test_crash_in_the_final_test_is_recorded(self):
+        self.write("eval/score.py", SCORE.replace("print(", "if v == 12 and seed > 10**8: sys.exit('boom')\nprint("))
+        self.start()
+        self.attempt(12)
+        self.hone("final", ok=False)
+        self.hone("final", ok=False)
+        tries = [e for e in self.log() if e.get("phase") == "verify"]
+        self.assertEqual([e["status"] for e in tries], ["error"] * 2)
+        out = self.hone("finish", "--without-final", "--summary", "s")
+        self.assertIn("No qualifying change", out)
+        self.assertIn("could not finish", out)
+        self.assertIn("attempted 2 times", self.read(".hone/report.md"))
+
+    def test_entries_the_report_rejects_are_refused(self):
+        self.start()
+        self.attempt(11)
+        before = self.log()
+        self.hone("lesson", "x", "--run", "99", ok=False)
+        self.hone("amend", "--field", "target", "--to", '"abc"', "--reason", "r", "--authorized-by", "u", ok=False)
+        self.assertEqual(self.log(), before)
+        self.hone("lesson", "x")
+
+    def test_bad_configs_are_refused(self):
+        memory = {"name": "memory", "better": "lower"}
+        for over, text in (({"confidence": .95}, "percentage"), ({"keep_confidence": .95}, "percentage"), ({"artifact": "."}, "must not contain"),
+                           ({"constraints": [{**memory, "name": "score"}]}, "named 'score'"), ({"references": [{"name": "limit"}]}, "missing 'value'")):
+            with self.subTest(over=over):
+                self.write(".hone/config.json", json.dumps({**self.cfg, **over}))
+                self.assertIn(text, self.hone("start", ok=False))
+                self.assertFalse(os.path.exists(os.path.join(self.d, ".hone/runs.jsonl")))
+
+    def test_zero_baseline_check_is_refused(self):
+        self.write("eval/score.py", SCORE.replace("100 +", "0 *"))
+        self.write(".hone/config.json", json.dumps(self.cfg))
+        self.assertIn("zero in the original", self.hone("start", ok=False))
+
+    def test_artifact_that_changes_itself_is_refused(self):
+        self.write("app/v", "10")
+        self.write("eval/score.py", SCORE.replace("open(sys.argv[1])", "open(sys.argv[1] + '/v')") + "open(sys.argv[1] + '/cache', 'a').write('x')\n")
+        self.cfg["artifact"] = "app"
+        self.write(".hone/config.json", json.dumps(self.cfg))
+        self.assertIn("its own folder", self.hone("start", ok=False))
+
+    def test_cut_off_log_write_is_finished(self):
+        self.start()
+        self.attempt(11)
+        text = self.read(".hone/runs.jsonl")
+        *first, last = text.splitlines(True)
+        state = json.loads(self.read(".hone/state.json"))
+        state["pending"] = [len("".join(first).encode()), last]
+        for left in ("", last[:20], last):
+            with self.subTest(left=left):
+                self.write(".hone/state.json", json.dumps(state))
+                self.write(".hone/runs.jsonl", "".join(first) + left)
+                self.hone("status")
+                self.assertEqual(self.read(".hone/runs.jsonl"), text)
+
+    def test_checkpoint_keeps_time_for_the_final_test(self):
+        self.write("eval/score.py", SCORE.replace("import json", "import time, json").replace("print(", "time.sleep(.2 if v == 11 else 0)\nprint("))
+        self.start()
+        self.attempt(11)
+        state = json.loads(self.read(".hone/state.json"))
+        state["final_seconds"] = 7200 - (time.time() - os.path.getmtime(os.path.join(self.d, ".hone/config.json"))) - 3
+        self.write(".hone/state.json", json.dumps(state))
+        self.assertIn("could not finish", self.hone("checkpoint", ok=False))
+        self.hone("final")
+
 
 if __name__ == "__main__":
     unittest.main()

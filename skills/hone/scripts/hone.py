@@ -16,6 +16,8 @@ Standard library only. See references/runner.md.
 import argparse, glob, hashlib, json, math, os, random, shutil, signal, statistics, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
+from report import LogError, read as read_log
+
 RUNNER = "hone.py 1"
 MIN_FINAL = 20
 SMALL = 50   # below this, a Student t interval is safer than a bootstrap
@@ -126,12 +128,22 @@ class Session:
             raise Stop("the score and final commands must contain {artifact}, so versions can be compared")
         if c["repeats"] < 2 or c["final_repeats"] < MIN_FINAL:
             raise Stop(f"repeats must be at least 2 and final_repeats at least {MIN_FINAL}")
+        for k in ("confidence", "keep_confidence"):
+            if not 80 <= c[k] < 100:
+                raise Stop(f"{k} is a percentage from 80 to just under 100, such as 95")
+        if os.path.join(os.path.realpath(self.dir), "").startswith(os.path.join(self.artifact(c), "")):
+            raise Stop("the artifact must not contain .hone. Move the program into its own folder and use that")
         for x in c["constraints"]:
+            if x.get("name") == "score":
+                raise Stop("a constraint cannot be named 'score', because that is the metric")
             if not x.get("name") or (not x.get("command") and x.get("better") not in ("higher", "lower")):
                 raise Stop("each constraint needs a name, and a command or a better direction")
             if x.get("margin") is not None and not x.get("accepted_by"):
                 raise Stop(f"the margin for '{x['name']}' needs accepted_by")
         return c
+
+    def artifact(self, cfg=None):
+        return os.path.realpath(os.path.join(self.root, (cfg or self.cfg)["artifact"]))
 
     def protected(self):
         found = {}
@@ -169,11 +181,36 @@ class Session:
 
     def append(self, **entry):
         entry["chain"] = link(self.state["head"], entry)
-        with open(self.log, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            f.flush()
-            os.fsync(f.fileno())
-        self.state["head"], self.state["entries"] = entry["chain"], self.state["entries"] + 1
+        line = json.dumps(entry, ensure_ascii=False) + "\n"
+        self.validate(line)
+        size = os.path.getsize(self.log) if os.path.exists(self.log) else 0
+        self.state.update(head=entry["chain"], entries=self.state["entries"] + 1, pending=[size, line])
+        self.save()
+        self.write_pending()
+
+    def validate(self, line):
+        """The log cannot be edited later, so refuse an entry that report.py would reject."""
+        lines = []
+        if os.path.exists(self.log):
+            with open(self.log, encoding="utf-8") as f:
+                lines = list(f)
+        try:
+            read_log(lines + [line])
+        except LogError as e:
+            raise Stop(f"nothing was recorded, because the report would reject it: {e}")
+
+    def write_pending(self):
+        """The state is saved before the log, so a write that was cut off can be finished later."""
+        size, line = self.state.get("pending") or (0, "")
+        line = line.encode("utf-8")
+        with open(self.log, "ab+") as f:
+            f.seek(size)
+            if line.startswith(f.read()):
+                f.truncate(size)
+                f.write(line)
+                f.flush()
+                os.fsync(f.fileno())
+        self.state.pop("pending", None)
         self.save()
 
     def check_log(self):
@@ -197,14 +234,15 @@ class Session:
         with open(self.state_path, encoding="utf-8") as f:
             self.state = json.load(f)
         self.cfg = self.state["cfg"]
+        if self.state.get("pending"):
+            self.write_pending()
         self.check_log()
         left = self.state.pop("open", None)
         if left:   # the last attempt was killed before it could be recorded
-            self.append(**left, time=utc(), status="interrupted", decision="defer")
             self.state["runs"] += 1
             self.state["tried"] += 1
             self.drop(left["id"])
-            self.save()
+            self.append(**left, time=utc(), status="interrupted", decision="defer")
 
     def lock(self):
         p = self.path("lock")
@@ -259,19 +297,31 @@ class Session:
         return os.path.join(base, os.listdir(base)[0])
 
     def store(self, vid):
-        src = os.path.join(self.root, self.cfg["artifact"])
+        src = self.artifact()
         if not os.path.exists(src):
             raise Failed(f"the artifact {self.cfg['artifact']} does not exist after the build")
         base = self.path("versions", vid)
         shutil.rmtree(base, ignore_errors=True)
         os.makedirs(base)
-        dst = os.path.join(base, os.path.basename(src.rstrip("/\\")))
+        dst = os.path.join(base, os.path.basename(src))
         if os.path.isdir(src):
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
         else:
             shutil.copy2(src, dst)
         self.state["versions"][vid] = digest(dst)
         return self.state["versions"][vid]
+
+    def unpack(self, vid):
+        """Put a saved artifact back into the project."""
+        src, dst = self.version(vid), self.artifact()
+        if os.path.exists(dst) and digest(dst) == digest(src):
+            return
+        if os.path.isdir(src):
+            shutil.rmtree(dst, ignore_errors=True)
+            shutil.copytree(src, dst)
+        else:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
 
     def drop(self, vid):
         shutil.rmtree(self.path("versions", vid), ignore_errors=True)
@@ -352,7 +402,7 @@ class Session:
         for c in self.numeric():
             sign = 1 if c["better"] == "lower" else -1
             if any(a[c["name"]] == 0 for a, _ in pairs):
-                raise Failed(f"'{c['name']}' is zero in the original, so a percent change is undefined")
+                raise Failed(f"'{c['name']}' is zero in the original, so a percent change is undefined. Use a constraint with a command instead")
             ch = [sign * 100 * (b[c["name"]] - a[c["name"]]) / abs(a[c["name"]]) for a, b in pairs]
             out.append({"name": c["name"], "ci": [round(x, 4) for x in interval(ch, self.cfg["confidence"])]})
         return out
@@ -396,7 +446,12 @@ class Session:
         env = {"GIT_INDEX_FILE": index}
         if not os.path.exists(index):
             self.git("read-tree", "HEAD", env=env)
-        self.git("add", "-A", "--", ".", ":(exclude).hone", env=env)
+        skip = [".hone"]
+        built = os.path.relpath(self.artifact(), os.path.realpath(self.root))
+        if self.cfg.get("build") and not built.startswith(".."):
+            skip.append(":(literal)" + built)   # build output is saved with the version, not as source
+        self.git("add", "-A", "--", ".", env=env)
+        self.git("rm", "-rfq", "--cached", "--ignore-unmatch", "--", *skip, env=env)   # git add fails when told to exclude an ignored path
         return self.git("write-tree", env=env)
 
     def snapshot(self, name):
@@ -411,11 +466,10 @@ class Session:
         return f"refs/hone/{self.state['session']}/{vid}"
 
     def at_kept_version(self):
-        best = self.state["best"]
-        if self.state["git"]:
-            return self.tree() == self.git("rev-parse", self.ref(best) + "^{tree}")
-        src = os.path.join(self.root, self.cfg["artifact"])
-        return os.path.exists(src) and digest(src) == digest(self.version(best))
+        best, src = self.state["best"], self.artifact()
+        if not os.path.exists(src) or digest(src) != digest(self.version(best)):
+            return False
+        return not self.state["git"] or self.tree() == self.git("rev-parse", self.ref(best) + "^{tree}")
 
     # ----- budget -----
 
@@ -450,6 +504,10 @@ def start(s, a):
         n, began = c["repeats"], time.monotonic()
         base = [s.measure(c["score"], "original", seed) for seed in range(n) for _ in range(2)]
         each = (time.monotonic() - began) / (2 * n)
+        values = [b["values"] for b in base]
+        same_version = list(zip(values[::2], values[1::2]))
+        s.gains(same_version)   # fails now if later comparisons could not be computed
+        s.regressions(same_version)
         t0 = time.monotonic()
         checks = s.gate()
         gate = time.monotonic() - t0
@@ -460,7 +518,9 @@ def start(s, a):
         raise Stop("the original version already fails: " + ", ".join(broken))
     if s.protected() != protected:
         raise Stop("scoring changes a protected file. Protect only files that stay the same")
-    score = [b["values"]["score"] for b in base]
+    if digest(s.version("original")) != s.state["versions"]["original"]:
+        raise Stop("the artifact changes its own folder when it runs, so saved versions would not stay the same. Make it write elsewhere")
+    score = [v["score"] for v in values]
     same = c["final"] == c["score"] and ("{seed}" not in c["score"] or min(score) == max(score))
     if same and not c.get("same_cases"):
         raise Stop("the score does not change with {seed} and there is no separate 'final' command, so the final test would "
@@ -538,11 +598,10 @@ def attempt(s, a):
         st.pop("open", None)
         s.drop(vid)
         stopped = isinstance(err, KeyboardInterrupt)
-        s.append(**e, time=utc(), status="interrupted" if stopped else "error", decision="defer",
-                 **({} if stopped else {"learned": str(err)[:300]}))
         st["runs"] += 1
         st["tried"] += 1
-        s.save()
+        s.append(**e, time=utc(), status="interrupted" if stopped else "error", decision="defer",
+                 **({} if stopped else {"learned": str(err)[:300]}))
         print(f"Iteration {vid}: no result. {err}")
         return
     except Stop:
@@ -592,18 +651,27 @@ def compare(s, phase):
     else:
         name, command = f"check-{st['runs'] + 1}", c["score"]
         seeds = [(st["runs"] + 1) * 1000 + i for i in range(max(MIN_FINAL, c["repeats"]))]
+    until = None if final else time.time() + s.remaining() - s.reserve()
+    vid = str(st["runs"] + 1)
+    e = {"type": "run", "id": vid, "phase": phase, "candidate": st["best"],
+         "approach": "Final test" if final else "Checkpoint",
+         "change": ("Test" if final else "Recheck") + f" version {st['best']} against the original on {len(seeds)} "
+         + ("unused cases" if final and not st["same"] else "development cases")}
     try:
-        pairs, raw = s.pairs(command, "original", st["best"], seeds, name)
-        checks = s.regressions(pairs) + s.gate()
+        pairs, raw = s.pairs(command, "original", st["best"], seeds, name, until)
+        checks = s.regressions(pairs) + s.gate(None if final else until - time.time())
+        result = s.against_original(pairs)
     except Failed as err:
+        st["runs"] += 1
+        if final:
+            st["final"]["run"] = vid
+        s.append(**e, time=utc(), status="error", decision="defer", learned=str(err)[:300])
         raise Stop(f"{'the final test' if final else 'the checkpoint'} could not finish: {err}")
     s.guard(" while scoring")
     st["runs"] += 1
-    vid = str(st["runs"])
-    s.append(type="run", id=vid, phase=phase, candidate=st["best"], time=utc(), n=len(pairs), raw=raw, checks=checks,
-             approach="Final test" if final else "Checkpoint", decision="keep",
-             change=("Test" if final else "Recheck") + f" version {st['best']} against the original on {len(pairs)} "
-             + ("unused cases" if final and not st["same"] else "development cases"), **s.against_original(pairs))
+    if final:
+        st["final"].update(done=True, run=vid)
+    s.append(**e, time=utc(), n=len(pairs), raw=raw, checks=checks, decision="keep", **result)
     return vid, checks
 
 
@@ -635,9 +703,7 @@ def final(s, a):
                  stopping_rule=f"exactly {len(seeds)} pairs on {'the search' if st['same'] else 'unused'} cases, tested once")
     elif st["final"].get("best", st["best"]) != st["best"]:
         raise Stop("the final test already started for another version")
-    vid, _ = compare(s, "verify")
-    st["final"].update(done=True, run=vid)
-    s.save()
+    compare(s, "verify")
     report(s)
 
 
@@ -661,34 +727,36 @@ def restore(s, a):
     vid = a.version or st["best"]
     if st["git"]:
         try:
-            want = s.git("rev-parse", s.ref(vid) + "^{tree}")
+            commit = s.git("rev-parse", "--verify", s.ref(vid))
         except Stop:
             raise Stop(f"there is no saved version {vid}")
-        saved = s.snapshot("before-restore")
-        have = s.git("rev-parse", saved + "^{tree}")
-        changes = [l.split("\t", 1) for l in s.git("-c", "core.quotePath=false", "diff-tree", "-r", "--no-renames", "--name-status", have, want).splitlines()]
-        write = [p for k, p in changes if k != "D"]
-        for i in range(0, len(write), 200):
-            s.git("restore", f"--source={s.ref(vid)}", "--worktree", "--", *[":(literal,top)" + p for p in write[i:i + 200]])
-        top = s.git("rev-parse", "--show-toplevel")
-        for k, p in changes:
-            if k == "D" and os.path.exists(os.path.join(top, p)):
-                os.remove(os.path.join(top, p))
-        print(f"Restored version {vid}: {len(changes)} files changed. The previous files are saved as {saved}.")
     elif s.cfg.get("build"):
         raise Stop("this project is not in git, so only the built version is saved, not its source")
-    else:
-        dst, src = os.path.join(s.root, s.cfg["artifact"]), s.version(vid)
-        backup = s.path("before-restore")
-        shutil.rmtree(backup, ignore_errors=True)
-        if os.path.isdir(src):
-            shutil.move(dst, backup)
-            shutil.copytree(src, dst)
-        else:
-            os.makedirs(backup)
-            shutil.copy2(dst, backup)
-            shutil.copy2(src, dst)
-        print(f"Restored version {vid}. The previous files are in .hone/before-restore.")
+    elif vid not in st["versions"]:
+        raise Stop(f"there is no saved version {vid}")
+    st["restores"] = st.get("restores", 0) + 1
+    backup = f"before-restore-{st['restores']}"
+    if os.path.exists(s.artifact()):
+        s.store(backup)
+    s.snapshot(backup)
+    s.save()
+    if st["git"]:
+        restore_source(s, s.ref(backup), commit)
+    if vid in st["versions"]:
+        s.unpack(vid)
+    print(f"Restored version {vid}. To undo this, run 'restore {backup}'.")
+
+
+def restore_source(s, have, want):
+    """Change the working files from one snapshot to another, without touching the user's index."""
+    changes = [l.split("\t", 1) for l in s.git("-c", "core.quotePath=false", "diff-tree", "-r", "--no-renames", "--name-status", have, want).splitlines()]
+    write = [p for k, p in changes if k != "D"]
+    for i in range(0, len(write), 200):
+        s.git("restore", f"--source={want}", "--worktree", "--", *[":(literal,top)" + p for p in write[i:i + 200]])
+    top = s.git("rev-parse", "--show-toplevel")
+    for k, p in changes:
+        if k == "D" and os.path.lexists(os.path.join(top, p)):
+            os.remove(os.path.join(top, p))
 
 
 def amend(s, a):
@@ -731,10 +799,13 @@ def status(s, a):
     print("Protected files: " + ("CHANGED: " + ", ".join(changed) if changed else "unchanged") + ". Log: unbroken.")
 
 
-def report(s):
+def report(s, quiet=False):
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "report.py")
     p = subprocess.run([sys.executable, script, s.log], capture_output=True, text=True)
-    print((p.stdout + p.stderr).strip())
+    if p.returncode:
+        print("The report could not be written. " + p.stderr.strip()[-300:])
+    elif not quiet:
+        print(p.stdout.strip())
 
 
 def main():
@@ -782,7 +853,7 @@ def main():
         {"start": start, "try": attempt, "lesson": lesson, "checkpoint": checkpoint, "final": final, "finish": finish,
          "restore": restore, "amend": amend, "status": status, "check": status}[a.cmd](s, a)
         if a.cmd in ("start", "try", "checkpoint", "lesson", "amend"):
-            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "report.py"), s.log], capture_output=True)
+            report(s, quiet=True)
     except Stop as e:
         sys.exit(f"hone.py: {e}")
     except KeyboardInterrupt:

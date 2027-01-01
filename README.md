@@ -102,7 +102,7 @@ Every experiment goes through `scripts/hone.py`, so the agent does not type in s
 - refuses to score when your tests, the scoring or the log have changed
 - records crashes and stopped runs, not only successes
 - draws new cases for the final test and runs it once
-- starts one clock that cannot be reset, and keeps enough time for the final test
+- starts one clock, shows any extension in the report, and keeps enough time for the final test
 
 These are guard rails, not a security boundary. An agent with full access to your files could still delete the log and start over, and no runner can tell whether your score measures the right thing. When the stakes are high, run the final test yourself. [How the runner works](skills/hone/references/runner.md)
 

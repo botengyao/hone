@@ -44,6 +44,7 @@ TEXT = {  # key: (English, Chinese)
     "verified": ("Verified", "已验证"), "ruled out": ("Ruled out", "已排除"), "unverified": ("Unverified", "未验证"), "provisional": ("Provisional", "暂定"), "none": ("No result", "无结果"), "pass": ("Passed", "通过"), "fail": ("Failed", "未通过"),
     "S_progress": ("In progress", "进行中"), "S_yes": ("Improvement verified", "提升已验证"), "S_miss": ("Improvement verified, target not reached", "提升已验证，但未达到目标"),
     "S_unsure": ("Improvement verified, target unconfirmed", "提升已验证，目标尚不能确认"), "S_ask": ("Needs your decision", "需要你做决定"), "S_no": ("No qualifying change", "没有合格的改进"),
+    "H_stopped": ("The final test could not finish: {e}", "最终测试未能完成：{e}"),
     "H_none": ("No version has been kept yet.", "还没有保留任何版本。"), "H_early": ("Early result, not yet tested on fresh data.", "这是早期结果，还没有用全新数据验证。"),
     "H_broken": ("Failed requirement: {n}.", "未通过的要求：{n}。"), "H_open": ("Not yet shown: {n}.", "尚未证明：{n}。"), "H_out": ("The final test found no improvement.", "最终测试没有发现提升。"), "H_un": ("The final test could not confirm an improvement.", "最终测试无法确认有提升。"),
     "W_sim": ("Simulated numbers. They do not come from real measurements.", "数字为模拟，并非真实测量。"),
@@ -95,32 +96,36 @@ def when(text, where):
 
 
 def load(path):
+    with open(path, encoding="utf-8") as f:
+        return read(f)
+
+
+def read(lines):
     d = dict(start=None, runs=[], plans=[], amends=[], blocked=[], final=None, byid={}, broken=None)
     head = ""
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            if not line.strip():
-                continue
-            w = f"line {n}"
-            try:
-                e = json.loads(line)
-            except json.JSONDecodeError as err:
-                raise LogError(f"{w}: not valid JSON ({err.msg})")
-            if not isinstance(e, dict):
-                raise LogError(f"{w}: expected a JSON object")
-            if d["start"] is None and e.get("recorded_by") or d["start"] and d["start"].get("recorded_by"):
-                body = json.dumps({k: v for k, v in e.items() if k != "chain"}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-                head = hashlib.sha256((head + body).encode()).hexdigest()
-                if e.get("chain") != head and d["broken"] is None:
-                    d["broken"] = n
-            kind = need(e, "type", w)
-            if kind not in ("start", "run", "plan", "amend", "lesson", "blocked", "final"):
-                raise LogError(f"{w}: unknown type {kind!r}")
-            if kind != "start" and d["start"] is None:
-                raise LogError(f"{w}: the first entry must be 'start'")
-            if d["final"]:
-                raise LogError(f"{w}: nothing may follow 'final'")
-            globals()["add_" + kind](d, e, w)
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        w = f"line {n}"
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError as err:
+            raise LogError(f"{w}: not valid JSON ({err.msg})")
+        if not isinstance(e, dict):
+            raise LogError(f"{w}: expected a JSON object")
+        if d["start"] is None and e.get("recorded_by") or d["start"] and d["start"].get("recorded_by"):
+            body = json.dumps({k: v for k, v in e.items() if k != "chain"}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            head = hashlib.sha256((head + body).encode()).hexdigest()
+            if e.get("chain") != head and d["broken"] is None:
+                d["broken"] = n
+        kind = need(e, "type", w)
+        if kind not in ("start", "run", "plan", "amend", "lesson", "blocked", "final"):
+            raise LogError(f"{w}: unknown type {kind!r}")
+        if kind != "start" and d["start"] is None:
+            raise LogError(f"{w}: the first entry must be 'start'")
+        if d["final"]:
+            raise LogError(f"{w}: nothing may follow 'final'")
+        globals()["add_" + kind](d, e, w)
     if d["start"] is None:
         raise LogError("the log is empty")
     for r in d["runs"]:
@@ -472,7 +477,7 @@ def headline(d, t):
     eff, run = d["start"]["effect"], current(d)
     state = t(outcome(d, t)) if d["final"] else t("S_progress")
     if run is None or run["effect"] is None:
-        return state, t("H_none")
+        return state, t("H_stopped", e=run.get("learned", "")) if run and run["phase"] == "verify" else t("H_none")
     name = d["start"]["metric"]["name"] if eff["kind"] == "score" else eff.get("name", d["start"]["metric"]["name"])
     before = run.get("baseline", eff["_zero"])
     text = f"{name}: {t('vs', a=show(before, eff), b=show(run['effect'], eff))} ({error_range(run, eff, t)})."
